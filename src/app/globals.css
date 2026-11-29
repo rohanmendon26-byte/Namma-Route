@@ -65,3 +65,4 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 .rate{display:flex;align-items:center;gap:10px;padding:0 14px 14px;font-weight:600;font-size:.9rem}
 .rate button{border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:6px 12px;font-size:1.1rem}
 .stats{width:100%;text-align:left;font-size:.85rem;color:var(--muted)}.stats summary{cursor:pointer;font-weight:700}.stats p{margin:8px 0}
+.lmap{height:260px;border-radius:14px;position:relative;z-index:0;isolation:isolate}

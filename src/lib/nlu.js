@@ -82,3 +82,6 @@ const CMDS = [
   ["steps", /^(yes|yeah|yep|ok|okay|haan|han|ji)$|step|direction|हाँ|हां|ಹೌದು|houdu/],
 ];
 export const parseCommand = (text) => { const t = norm(text); const c = CMDS.find(([, re]) => re.test(t)); return c ? c[0] : null; };
+
+const LOC = /my location|current location|from here|nearest|near me|mere paas|yahan se|ಇಲ್ಲಿಂದ|ನನ್ನ ಸ್ಥಳ|यहाँ से|मेरे पास|मेरी लोकेशन/;
+export const wantsLocation = (text) => LOC.test(text.toLowerCase());

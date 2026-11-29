@@ -1,4 +1,4 @@
-import { ROUTES } from "./data";
+import { ROUTES, STOPS } from "./data";
 
 const CHANGE_MIN = 8; // assumed time to change buses (demo estimate)
 const idx = (r, id) => r.stops.findIndex((s) => s[0] === id);
@@ -24,4 +24,17 @@ export function findRoutes(from, to) {
     if (best) out.push(best);
   }
   return out.sort((a, b) => a.legs.length - b.legs.length || a.min - b.min).slice(0, 3);
+}
+
+// Closest demo stop to a GPS position (haversine distance in km)
+export function nearestStop(lat, lng) {
+  const rad = (d) => (d * Math.PI) / 180;
+  let best = null;
+  for (const s of STOPS) {
+    const [a, b] = s.ll, dLa = rad(a - lat), dLo = rad(b - lng);
+    const h = Math.sin(dLa / 2) ** 2 + Math.cos(rad(lat)) * Math.cos(rad(a)) * Math.sin(dLo / 2) ** 2;
+    const km = 12742 * Math.asin(Math.sqrt(h));
+    if (!best || km < best.km) best = { id: s.id, km };
+  }
+  return best;
 }

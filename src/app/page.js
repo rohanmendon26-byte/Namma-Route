@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { STOP, nm } from "../lib/data";
 import { LANGS, UI, MSG } from "../lib/text";
-import { detectLang, parse, parseCommand, findMentions } from "../lib/nlu";
-import { findRoutes } from "../lib/router";
+import { detectLang, parse, parseCommand, findMentions, wantsLocation } from "../lib/nlu";
+import RealMap from "./RealMap";
+import { findRoutes, nearestStop } from "../lib/router";
 import { createRecognizer, speak, stopSpeak, pauseSpeak, resumeSpeak, hasVoice } from "../lib/speech";
 
 const EXAMPLES = ["Udupi bus stand inda Manipal ge hogbeku", "Show me bus route to college", "Mujhe bus stand se railway station jaana hai"];
@@ -70,11 +71,18 @@ export default function Home() {
   const [recents, setRecents] = useState([]);
   const [favs, setFavs] = useState([]);
   const [rated, setRated] = useState(null);
+  const [online, setOnline] = useState(true);
+  const [mapFail, setMapFail] = useState(false);
   const startRef = useRef(0);
   const ui = UI[lang], L = LANGS.find((l) => l.code === lang);
   const uid = useRef(0), recRef = useRef(null), endRef = useRef(null), inputRef = useRef(null);
   const lastSpoken = useRef(null), handleRef = useRef(null), listenRef = useRef(null);
 
+  useEffect(() => {
+    const up = () => setOnline(navigator.onLine);
+    up(); window.addEventListener("online", up); window.addEventListener("offline", up);
+    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", up); };
+  }, []);
   useEffect(() => { setRecents(load("nr.recents")); setFavs(load("nr.favs")); }, []);
   useEffect(() => { endRef.current && endRef.current.scrollIntoView({ behavior: "smooth", block: "end" }); }, [log, res]);
 
@@ -106,7 +114,7 @@ export default function Home() {
   // ---------- conversation logic ----------
   function ask(role, from, to) {
     setCtx({ from, to, ask: { role } });
-    say((l) => (role === "from" ? MSG[l].askFrom : MSG[l].askTo), { auto: true });
+    say((l) => (role === "from" ? MSG[l].askFrom : MSG[l].askTo), { auto: true, choices: role === "from" ? [{ role, id: "__loc" }] : undefined });
   }
   function confirm(role, m, from, to) {
     setCtx({ from, to, ask: { role } });
@@ -126,7 +134,18 @@ export default function Home() {
     setRecents(r); save("nr.recents", r);
     say(sum(list[0]));
   }
+  // GPS is used once to find the nearest demo stop; the position is not stored
+  function locate(to) {
+    if (!navigator.geolocation) return setNotice(ui.locFail);
+    navigator.geolocation.getCurrentPosition((pos) => {
+      const near = nearestStop(pos.coords.latitude, pos.coords.longitude);
+      if (near.km > 6) return say((l) => MSG[l].far(nm(near.id, l), Math.round(near.km)), { auto: true });
+      add({ who: "me", text: "📍 " + nm(near.id, lang) });
+      go(near.id, to === undefined ? ctx.to : to);
+    }, () => setNotice(ui.locFail), { enableHighAccuracy: true, timeout: 10000 });
+  }
   function pick(role, id) {
+    if (id === "__loc") return locate();
     add({ who: "me", text: nm(id, lang) });
     go(role === "from" ? id : ctx.from, role === "to" ? id : ctx.to);
   }
@@ -149,6 +168,7 @@ export default function Home() {
     if (!fromMic && !ctx.ask) startRef.current = Date.now();
     add({ who: "me", text: t, det: detectLang(t) });
     setText("");
+    if (wantsLocation(t)) { const p0 = parse(t); return locate(p0.to && p0.to.kind === "exact" ? p0.to.ids[0] : ctx.to); }
     if (res) { const c = parseCommand(t); if (c) return command(c); }
     const p = parse(t, ctx.ask ? ctx.ask.role : "to");
     if (!p.from && !p.to) return unclear(); // never guess a route
@@ -220,6 +240,7 @@ export default function Home() {
           <h1>{ui.prompt}</h1>
           <div className="micwrap">{mic("big")}</div>
           <p className="hint">{phase === "listening" ? ui.listening : ui.tap}</p>
+          <button className="chip s" onClick={() => locate()}>{ui.useLoc}</button>
           <div className="group"><h2>{ui.tryHdr}</h2>
             {EXAMPLES.map((e) => <button key={e} className="chip" onClick={() => handle(e)}>“{e}”</button>)}</div>
           {favs.length > 0 && <div className="group"><h2>{ui.fav}</h2><div className="row">
@@ -239,7 +260,7 @@ export default function Home() {
           ) : (
             <div key={m.id} className="bub bot">
               <p>{m.text}</p>
-              {m.choices && <div className="row">{m.choices.map((c) => <button key={c.id} className="choice" onClick={() => pick(c.role, c.id)}>{nm(c.id, lang)}</button>)}</div>}
+              {m.choices && <div className="row">{m.choices.map((c) => <button key={c.id} className="choice" onClick={() => pick(c.role, c.id)}>{c.id === "__loc" ? ui.useLoc : nm(c.id, lang)}</button>)}</div>}
               {m.retry && <div className="row"><button className="choice" onClick={listen}>🎤 {ui.again}</button></div>}
             </div>
           ))}
@@ -265,7 +286,7 @@ export default function Home() {
               {tab === "steps" ? cur.legs.map((l) => (
                 <ol key={l.route.id} className="steps"><li className="leg">Bus {l.route.id} · {l.route.name}</li>
                   {l.path.map((id) => <li key={id}>{nm(id, lang)}</li>)}</ol>
-              )) : <MapView legs={cur.legs} lang={lang} note={ui.mapNote} />}
+              )) : online && !mapFail ? <RealMap legs={cur.legs} lang={lang} note={ui.mapReal} onFail={() => setMapFail(true)} /> : <MapView legs={cur.legs} lang={lang} note={ui.mapNote} />}
               <div className="rate">{rated === null ? <><span>{ui.right}</span><button onClick={() => rateIt(true)} aria-label="Yes">👍</button><button onClick={() => rateIt(false)} aria-label="No">👎</button></> : <span>{ui.thanks}</span>}</div>
             </article>
           )}
