@@ -4,6 +4,12 @@ import { STOP, nm } from "../lib/data";
 import { LANGS, UI, MSG } from "../lib/text";
 import { detectLang, parse, parseCommand, findMentions, wantsLocation } from "../lib/nlu";
 import RealMap from "./RealMap";
+import {
+  MicIcon, BusIcon, PinIcon, StarIcon,
+  ThumbUpIcon, ThumbDownIcon, ReplayIcon,
+  PlayIcon, PauseIcon, StopIcon,
+  VolumeOnIcon, VolumeOffIcon, ArrowRightIcon,
+} from "./Icons";
 import { findRoutes, nearestStop } from "../lib/router";
 import { createRecognizer, speak, stopSpeak, pauseSpeak, resumeSpeak, hasVoice } from "../lib/speech";
 
@@ -27,10 +33,6 @@ function Stats() {
     </details>
   );
 }
-
-const MicIcon = () => (
-  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z" /></svg>
-);
 
 // Schematic map: stop coordinates scaled into a small SVG (demo, not a real map)
 function MapView({ legs, lang, note }) {
@@ -140,7 +142,7 @@ export default function Home() {
     navigator.geolocation.getCurrentPosition((pos) => {
       const near = nearestStop(pos.coords.latitude, pos.coords.longitude);
       if (near.km > 6) return say((l) => MSG[l].far(nm(near.id, l), Math.round(near.km)), { auto: true });
-      add({ who: "me", text: "📍 " + nm(near.id, lang) });
+      add({ who: "me", text: nm(near.id, lang), loc: true });
       go(near.id, to === undefined ? ctx.to : to);
     }, () => setNotice(ui.locFail), { enableHighAccuracy: true, timeout: 10000 });
   }
@@ -227,7 +229,10 @@ export default function Home() {
   return (
     <main className="app">
       <header className="top">
-        <div className="brand"><b>NammaRoute</b><span>ನಮ್ಮ ರೂಟ್</span></div>
+        <div className="brand">
+          <span className="brand-badge"><BusIcon size={22} /></span>
+          <div><b>NammaRoute</b><span>ನಮ್ಮ ರೂಟ್</span></div>
+        </div>
         <div className="seg" role="group" aria-label="Language">
           {LANGS.map((l) => <button key={l.code} className={l.code === lang ? "on" : ""} onClick={() => { setLang(l.code); setNotice(""); }}>{l.label}</button>)}
         </div>
@@ -240,35 +245,35 @@ export default function Home() {
           <h1>{ui.prompt}</h1>
           <div className="micwrap">{mic("big")}</div>
           <p className="hint">{phase === "listening" ? ui.listening : ui.tap}</p>
-          <button className="chip s" onClick={() => locate()}>{ui.useLoc}</button>
+          <button className="chip s icon-btn" onClick={() => locate()}><PinIcon size={15} /><span>{ui.useLoc}</span></button>
           <div className="group"><h2>{ui.tryHdr}</h2>
             {EXAMPLES.map((e) => <button key={e} className="chip" onClick={() => handle(e)}>“{e}”</button>)}</div>
           {favs.length > 0 && <div className="group"><h2>{ui.fav}</h2><div className="row">
-            {favs.map((id) => <button key={id} className="chip s" onClick={() => go(ctx.from, id)}>★ {nm(id, lang)}</button>)}</div></div>}
+            {favs.map((id) => <button key={id} className="chip s icon-btn fav-chip" onClick={() => go(ctx.from, id)}><StarIcon filled size={14} /><span>{nm(id, lang)}</span></button>)}</div></div>}
           <Stats />
           {recents.length > 0 && <div className="group"><h2>{ui.recent}</h2>
-            {recents.map((r) => <button key={r.from + r.to} className="chip" onClick={() => go(r.from, r.to)}>{nm(r.from, lang)} → {nm(r.to, lang)}</button>)}</div>}
+            {recents.map((r) => <button key={r.from + r.to} className="chip icon-btn" onClick={() => go(r.from, r.to)}><span>{nm(r.from, lang)}</span><ArrowRightIcon size={14} /><span>{nm(r.to, lang)}</span></button>)}</div>}
         </section>
       ) : (
         <section className="chat">
           {log.map((m) => m.who === "me" ? (
             <div key={m.id} className="bub me">
               {m.det && <small>{ui.said} · {label(m.det)}</small>}
-              <p>{m.text}</p>
+              <p className={m.loc ? "icon-btn" : undefined}>{m.loc && <PinIcon size={15} />}<span>{m.text}</span></p>
               {m.det && <button className="lnk" onClick={() => { setText(m.text); inputRef.current && inputRef.current.focus(); }}>{ui.edit}</button>}
             </div>
           ) : (
             <div key={m.id} className="bub bot">
               <p>{m.text}</p>
-              {m.choices && <div className="row">{m.choices.map((c) => <button key={c.id} className="choice" onClick={() => pick(c.role, c.id)}>{c.id === "__loc" ? ui.useLoc : nm(c.id, lang)}</button>)}</div>}
-              {m.retry && <div className="row"><button className="choice" onClick={listen}>🎤 {ui.again}</button></div>}
+              {m.choices && <div className="row">{m.choices.map((c) => <button key={c.id} className="choice icon-btn" onClick={() => pick(c.role, c.id)}>{c.id === "__loc" ? <><PinIcon size={15} /><span>{ui.useLoc}</span></> : nm(c.id, lang)}</button>)}</div>}
+              {m.retry && <div className="row"><button className="choice icon-btn" onClick={listen}><MicIcon size={16} /><span>{ui.again}</span></button></div>}
             </div>
           ))}
           {cur && (
             <article className="card">
               <div className="board">
                 <span className="num">{cur.legs[0].route.id}{cur.legs[1] ? "+" + cur.legs[1].route.id : ""}</span>
-                <div className="dest"><small>{nm(res.from, lang)} →</small><strong>{nm(res.to, lang)}</strong></div>
+                <div className="dest"><small className="icon-btn"><span>{nm(res.from, lang)}</span><ArrowRightIcon size={12} /></small><strong>{nm(res.to, lang)}</strong></div>
                 <span className="tag">DEMO</span>
               </div>
               <div className="facts">
@@ -281,21 +286,21 @@ export default function Home() {
                 <button className={tab === "steps" ? "on" : ""} onClick={() => setTab("steps")}>{ui.steps}</button>
                 <button className={tab === "map" ? "on" : ""} onClick={() => setTab("map")}>{ui.map}</button>
                 <button onClick={() => command("another")}>{ui.another}</button>
-                <button className={favs.includes(res.to) ? "on" : ""} onClick={toggleFav} aria-label="Favourite">★</button>
+                <button className={`fav-btn ${favs.includes(res.to) ? "on" : ""}`} onClick={toggleFav} aria-label="Favourite"><StarIcon filled={favs.includes(res.to)} size={16} /></button>
               </div>
               {tab === "steps" ? cur.legs.map((l) => (
                 <ol key={l.route.id} className="steps"><li className="leg">Bus {l.route.id} · {l.route.name}</li>
                   {l.path.map((id) => <li key={id}>{nm(id, lang)}</li>)}</ol>
               )) : online && !mapFail ? <RealMap legs={cur.legs} lang={lang} note={ui.mapReal} onFail={() => setMapFail(true)} /> : <MapView legs={cur.legs} lang={lang} note={ui.mapNote} />}
-              <div className="rate">{rated === null ? <><span>{ui.right}</span><button onClick={() => rateIt(true)} aria-label="Yes">👍</button><button onClick={() => rateIt(false)} aria-label="No">👎</button></> : <span>{ui.thanks}</span>}</div>
+              <div className="rate">{rated === null ? <><span>{ui.right}</span><button className="rate-btn" onClick={() => rateIt(true)} aria-label="Yes"><ThumbUpIcon size={16} /></button><button className="rate-btn" onClick={() => rateIt(false)} aria-label="No"><ThumbDownIcon size={16} /></button></> : <span>{ui.thanks}</span>}</div>
             </article>
           )}
           <div className="audio">
-            <button onClick={() => lastSpoken.current && out(lastSpoken.current, lang)}>↻ {ui.replay}</button>
-            <button onClick={togglePause} disabled={!speaking} aria-label="Pause or resume">{paused ? "▶" : "❚❚"}</button>
-            <button onClick={() => { stopSpeak(); setSpeaking(false); }} disabled={!speaking} aria-label="Stop">■</button>
+            <button className="icon-btn" onClick={() => lastSpoken.current && out(lastSpoken.current, lang)}><ReplayIcon size={15} /><span>{ui.replay}</span></button>
+            <button className="icon-btn" onClick={togglePause} disabled={!speaking} aria-label="Pause or resume">{paused ? <PlayIcon size={15} /> : <PauseIcon size={15} />}</button>
+            <button className="icon-btn" onClick={() => { stopSpeak(); setSpeaking(false); }} disabled={!speaking} aria-label="Stop"><StopIcon size={14} /></button>
             {[0.8, 1, 1.2].map((r) => <button key={r} className={rate === r ? "on" : ""} onClick={() => setRate(r)}>{r}×</button>)}
-            <button className={mute ? "on" : ""} onClick={() => { stopSpeak(); setSpeaking(false); setMute(!mute); }} aria-label="Mute">{mute ? "🔇" : "🔊"}</button>
+            <button className={`icon-btn ${mute ? "on" : ""}`} onClick={() => { stopSpeak(); setSpeaking(false); setMute(!mute); }} aria-label="Mute">{mute ? <VolumeOffIcon size={16} /> : <VolumeOnIcon size={16} />}</button>
           </div>
           <div ref={endRef} />
         </section>
